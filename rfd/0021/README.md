@@ -104,10 +104,10 @@ cannot take credentials without an argument or a login file.
 5. **Every scenario has its own database.** It is empty when the scenario's
    first stage starts and is the same database in the scenario's later
    stages.
-6. **A command reads the connection by reference.** `service.database`
-   has five values, `host`, `port`, `user`, `password` and `name`, readable
-   in `args` and `env` and resolved per scenario at the parse phase. Nothing
-   else is set for the command.
+6. **A command reads the connection by reference.**
+   `service.database.config` has five values, `host`, `port`, `user`,
+   `password` and `name`, readable in `args` and `env` and resolved per
+   scenario at the parse phase. Nothing else is set for the command.
 7. **Data is a test case's input.** A stage loads it through the client.
    What every test case shares may be prepared in the image by a first-start
    script.
@@ -189,8 +189,8 @@ pipeline "q5" {
   stage "load" {
     exec {
       command = "psql"
-      args    = ["--host=${service.database.host}", "--port=${service.database.port}", "--username=${service.database.user}", "--dbname=${service.database.name}"]
-      env     = { PGPASSWORD = service.database.password }
+      args    = ["--host=${service.database.config.host}", "--port=${service.database.config.port}", "--username=${service.database.config.user}", "--dbname=${service.database.config.name}"]
+      env     = { PGPASSWORD = service.database.config.password }
       scenario "sample" { stdin_path = "shop.sql" }
       scenario "case-2" { stdin_path = "examination-assets/q5/shop-2.sql" }
     }
@@ -199,8 +199,8 @@ pipeline "q5" {
   stage "run" {
     exec {
       command    = "psql"
-      args       = ["--host=${service.database.host}", "--port=${service.database.port}", "--username=${service.database.user}", "--dbname=${service.database.name}"]
-      env        = { PGPASSWORD = service.database.password }
+      args       = ["--host=${service.database.config.host}", "--port=${service.database.config.port}", "--username=${service.database.config.user}", "--dbname=${service.database.config.name}"]
+      env        = { PGPASSWORD = service.database.config.password }
       stdin_path = "answer.sql"
       scenario "sample" { stdout_path = "sample.out" }
       scenario "case-2" { stdout_path = "case-2.out" }
@@ -222,7 +222,8 @@ student's Run the `load` of `case-2` fails for want of its file, and the
 existing dependency gating skips that case's `run` and `check`, as it does
 for any hidden test.
 
-The presets for the four clients, where `d` stands for `service.database`:
+The presets for the four clients, where `d` stands for
+`service.database.config`:
 
 | Engine | Command | Arguments | Environment |
 |---|---|---|---|
@@ -267,9 +268,9 @@ pipeline "q5" {
 
 ### The reference
 
-A pipeline that declares the block may read `service.database` in the
-`args` and `env` of its `exec` and `scenario` blocks. It is an object of
-five strings:
+A pipeline that declares the block may read `service.database.config` in
+the `args` and `env` of its `exec` and `scenario` blocks. It is an object
+of five strings:
 
 | Value | Meaning |
 |---|---|
@@ -279,6 +280,12 @@ five strings:
 | `password` | The account's password |
 | `name` | The scenario's database (the service name, on Oracle, where the account is the schema) |
 
+- **The values sit under `config`, apart from the block's own attributes.**
+  The block declares `engine` and nothing else. A path such as
+  `service.database.host` would read as an attribute of the block, which
+  has none of that name. `config` holds what the platform provides for the
+  declared server, so the reference and the block's schema do not overlap.
+  `service.database.engine` is not readable.
 - **The value is the current scenario's.** An `args` written on the `exec`
   resolves once for each scenario. The same scenario code has the same
   values in every stage. A stage with no scenario reads the values of
@@ -297,8 +304,8 @@ five strings:
 
 | Diagnostic | Cause | Fix |
 |---|---|---|
-| `undeclared service reference` | The pipeline reads `service.database` and has no `service "database"` block | Add the block |
-| Unsupported attribute | A value other than the five, such as `service.database.uri` | Use one of the five |
+| `undeclared service reference` | The pipeline reads `service.database.config` and has no `service "database"` block | Add the block |
+| Unsupported attribute | A value other than the five, such as `service.database.config.uri`, or one read without `config`, such as `service.database.host` | Use one of the five, under `config` |
 | `service not available for this language` | The block is on a question whose language is not a database | Remove the block, or choose a database language under Answer Options |
 | `engine not allowed here` | `engine` in a question's fragment | Remove it; it comes from the question |
 | `unknown engine` | A hand-written config names an engine the registry does not have | Use a registered id |
@@ -315,7 +322,7 @@ question whose language and block disagree is refused.
 
 The parse phase takes one more input beside the document snapshot: the
 engine's host and port, from the registry. It gives every scenario code an
-account, and `service.database` resolves to it. The resolved pipeline
+account, and `service.database.config` resolves to it. The resolved pipeline
 carries the engine and each scenario's account, so both runtimes create
 exactly the databases that the arguments name, and neither looks anything
 up again. A config that declares the block and receives no binding fails at
@@ -641,7 +648,7 @@ Not measured:
 | The pipeline declares `service "database"`; the block is what starts the container | decided |
 | The body is empty in a fragment; the generator adds `engine` from the language | decided |
 | The activity's image runs the engine, started through its entrypoint | decided |
-| Commands read `service.database.host`, `port`, `user`, `password`, `name` | decided |
+| Commands read `service.database.config`: `host`, `port`, `user`, `password`, `name` | decided |
 | One database per scenario, made from the default template | decided |
 | Data is a test case's input; shared preparation by a first-start script | decided |
 | Expected output compared with `diff`; no reference query | decided |
