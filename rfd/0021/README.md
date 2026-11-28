@@ -765,9 +765,9 @@ again. PostgreSQL also ran 40 ordinary cycles, all equal.
   settings are put back, with the login's password, default database and
   language. Snapshots are chosen over a backup file, which put back in
   2.43 s and 2.44 s, because the account can restore a backup file into new
-  databases of its own that skip the cap. The three test cases were run on
-  the backup file; on snapshots only the state comparison was run, equal 10
-  of 10. The backup file is the fallback.
+  databases of its own that skip the cap. The three test cases pass on
+  snapshots in the engine's standing test, and the state comparison on
+  snapshots was equal 10 of 10.
 - **Oracle.** The whole pluggable database returns, so nothing is put back
   by hand. The server needs a recovery area; the image is already in
   ARCHIVELOG mode. Archived redo grows by about 18 MiB per put back, and the
@@ -901,12 +901,12 @@ interface with two kinds of executor.
   plain executor. Today the pool keeps one shape at a time: a Run destroys
   every idle executor of another shape and creates its own while the
   student waits. That is cheap for a plain container and costs 3 to 145 s
-  for a server. Warm-up makes only the pool's default shape, which has no
-  database, and a destroyed executor is replaced only when the next Run
-  asks. In this design idle executors of other shapes stay, the longest
-  idle one goes when the pool is full, warm-up makes one executor per shape
-  the paper's pipelines declare, and a destroyed executor is replaced in
-  the background.
+  for a server. Warm-up makes one executor per shape the paper's pipelines
+  need, but those shapes carry no server, and a destroyed executor is
+  replaced only when the next Run asks. In this design idle executors of
+  other shapes stay, the longest idle one goes when the pool is full,
+  warm-up makes one executor per shape the paper's pipelines declare,
+  servers included, and a destroyed executor is replaced in the background.
 - **Limits follow the kind.** An executor is given three minutes to be
   created and ten seconds to be reset today. One Oracle start from the
   stock image took 254 s to a server known clean, and Oracle's engine reset
@@ -1088,18 +1088,21 @@ Measured:
 - SQL Server's `tempdb` capped at 256 MB at server start.
 - Scenarios at the same time on one server, and commands of two test cases
   in one run container.
+- The engines' code on the four vendors' images: the three test cases on
+  SQL Server snapshots, a MySQL schema set read-only kept through save and
+  put back, Oracle's archived logs purged at reset, and each engine's first
+  step on an image of another engine, which fails at the start step with
+  the step, the image and the engine named.
 
 Not measured:
 
 - Kubernetes: the second container of an executor pod, and a native sidecar
   in a grading Job.
-- The three test cases on SQL Server snapshots.
-- Oracle's archived-log purge, and a full recovery area.
-- A MySQL seed that sets a schema read-only.
+- A full recovery area on Oracle.
 - A full data volume during a put back, on any engine.
 - The reset and the clean check on a course image.
-- What an engine's first step reports on an image of another engine or of
-  another version.
+- What an engine's first step reports on an image of another version of
+  its engine.
 - A course image made from the SQL Server image without a terminal session.
   The builder's terminal exits at once on that image today.
 - A public image pulled by a Kubernetes node.
@@ -1219,7 +1222,7 @@ Not measured:
 | The two dependency shapes refused at save | decided |
 | A stage without scenarios runs once; the platform saves the database and puts it back after each test case | decided |
 | The save and put back mechanism: a template copy on PostgreSQL, a dump and reload on MySQL, flashback to a restore point on Oracle | decided |
-| SQL Server: a database snapshot, with a backup file as the fallback | proposed, until phase 1 runs the three test cases on snapshots |
+| SQL Server: a database snapshot | decided; the three test cases pass on snapshots |
 | The run's result lists the platform's steps with their times | decided |
 | Data is loaded by a stage; shared preparation by a first-start script in a course image the block names | decided |
 | Expected output compared with `diff`; no reference query | decided |
