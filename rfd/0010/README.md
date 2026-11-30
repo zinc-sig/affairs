@@ -77,31 +77,27 @@ The integration consists of four key architectural decisions:
 
 The architecture separates high-level workflows from extension-specific activities:
 
-```
-zinc-core/
-├── workflow/                  # Top-level orchestration logic
-│   ├── grading/
-│   │   └── batch_grading.go  # Batch grading workflow
-│   └── workflow.go            # FX module for workflow registration
-│
-├── internal/temporal/         # Shared Temporal infrastructure
-│   ├── client.go              # Client wrapper with connection management
-│   ├── worker.go              # Worker with FX activity/config injection
-│   ├── types.go               # AsActivity/AsWorkflow helper functions
-│   └── temporal.go            # FX modules for Temporal setup
-│
-├── internal/api/submission/   # Submission extension
-│   ├── activities/
-│   │   └── delivery.go        # GetCollectionLatestDeliveries activity
-│   └── submission.go          # FX registration with AsActivity
-│
-├── internal/api/pipeline/     # Pipeline extension
-│   ├── activities/
-│   │   └── execution.go       # ExecutePipeline activity
-│   └── pipeline.go            # FX registration with AsActivity
-│
-└── internal/extension/        # Extension configuration service
-    └── service.go             # Enhanced with Temporal config and task queues
+```mermaid
+flowchart TD
+    root["zinc-core"] --> wf["workflow/ — top-level orchestration logic"]
+    wf --> grading["grading/"]
+    grading --> batch["batch_grading.go — batch grading workflow"]
+    wf --> wfgo["workflow.go — FX module for workflow registration"]
+    root --> temporal["internal/temporal/ — shared Temporal infrastructure"]
+    temporal --> client["client.go — client wrapper with connection management"]
+    temporal --> worker["worker.go — worker with FX activity/config injection"]
+    temporal --> types["types.go — AsActivity/AsWorkflow helper functions"]
+    temporal --> tsetup["temporal.go — FX modules for Temporal setup"]
+    root --> submission["internal/api/submission/ — submission extension"]
+    submission --> sact["activities/"]
+    sact --> sdel["delivery.go — GetCollectionLatestDeliveries activity"]
+    submission --> sgo["submission.go — FX registration with AsActivity"]
+    root --> pipeline["internal/api/pipeline/ — pipeline extension"]
+    pipeline --> pact["activities/"]
+    pact --> pex["execution.go — ExecutePipeline activity"]
+    pipeline --> pgo["pipeline.go — FX registration with AsActivity"]
+    root --> extension["internal/extension/ — extension configuration service"]
+    extension --> esvc["service.go — enhanced with Temporal config and task queues"]
 ```
 
 ### System Architecture Diagram
@@ -269,19 +265,20 @@ The system uses simple, unprefixed task queue names following a two-part pattern
 
 Batch workflows orchestrate activities across different task queues:
 
-```
-BatchGradingWorkflow (runs on initiating task queue)
-├── Validate batch parameters (collection_id, config_id)
-├── Execute GetCollectionLatestDeliveries (on submission-default queue)
-├── Prepare batch metadata
-├── For each delivery (parallel with limits)
-│   └── Execute ExecutePipeline (on pipeline-default queue)
-│       ├── Pull submission from object storage
-│       ├── Execute grading pipeline
-│       ├── Handle failures with retry
-│       └── Store results to object storage
-├── Aggregate results
-└── Generate batch summary
+```mermaid
+flowchart TD
+    bw["BatchGradingWorkflow<br>(runs on initiating task queue)"] --> s1["Validate batch parameters (collection_id, config_id)"]
+    s1 --> s2["Execute GetCollectionLatestDeliveries<br>(on submission-default queue)"]
+    s2 --> s3["Prepare batch metadata"]
+    s3 --> fe["For each delivery (parallel with limits)"]
+    fe --> ep["Execute ExecutePipeline<br>(on pipeline-default queue)"]
+    ep --> p1["Pull submission from object storage"]
+    p1 --> p2["Execute grading pipeline"]
+    p2 --> p3["Handle failures with retry"]
+    p3 --> p4["Store results to object storage"]
+    p4 --> fe
+    fe --> s4["Aggregate results"]
+    s4 --> s5["Generate batch summary"]
 ```
 
 Workflows specify the target task queue when calling activities across extensions:
@@ -435,15 +432,15 @@ The integration provides comprehensive metrics:
 
 OpenTelemetry integration provides distributed tracing:
 
-```
-Trace: Batch Grading Request
-├── Span: Start Batch Workflow
-├── Span: Validate Batch
-├── Span: Process Submission Group
-│   ├── Span: Grade Submission Activity
-│   ├── Span: NATS Publish
-│   └── Span: Store Results
-└── Span: Generate Report
+```mermaid
+flowchart TD
+    trace["Trace: Batch Grading Request"] --> sp1["Span: Start Batch Workflow"]
+    trace --> sp2["Span: Validate Batch"]
+    trace --> sp3["Span: Process Submission Group"]
+    sp3 --> sp3a["Span: Grade Submission Activity"]
+    sp3 --> sp3b["Span: NATS Publish"]
+    sp3 --> sp3c["Span: Store Results"]
+    trace --> sp4["Span: Generate Report"]
 ```
 
 ### Workflow Visibility
