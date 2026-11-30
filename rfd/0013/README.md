@@ -70,14 +70,14 @@ Anchoring the terms used throughout this RFD:
 
 Within a pipeline, the relationship between blocks:
 
-```
-config
-  └── pipeline "name"
-        └── stage "name"
-              └── exec
-                    ├── scenario "code-1"
-                    ├── scenario "code-2"
-                    └── ...
+```mermaid
+flowchart TD
+    config["config"] --> pipeline["pipeline #quot;name#quot;"]
+    pipeline --> stage["stage #quot;name#quot;"]
+    stage --> exec["exec"]
+    exec --> scenario1["scenario #quot;code-1#quot;"]
+    exec --> scenario2["scenario #quot;code-2#quot;"]
+    exec --> more["..."]
 ```
 
 A pipeline can have many stages; a stage has exactly one `exec`; an `exec` can have many scenarios (or none, in which case a single implicit `scenario "default"` is assumed).
