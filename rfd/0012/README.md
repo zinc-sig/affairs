@@ -52,20 +52,20 @@ This RFD covers all three without disturbing RFD 0011's media plane. The motivat
 
 The `proctoring` extension gains a WebSocket endpoint alongside the HTTP routes introduced in RFD 0011. The student client establishes the WS on entry and keeps it open for the duration of the exam; the invigilator client establishes its own WS with an invigilator-scoped session. All orchestration traffic flows through the extension:
 
-```
-ui-v2 student app ─────── HTTPS ────── proctoring extension ─── NATS ─── core
-       │                  WSS (control) │   │
-       │                                 │   ├── examination extension  (force-submit, question state)
-       │                                 │   │
-       ▼                                 │   └── LiveKit SFU            (media — RFD 0011)
-    passkey authenticator                │
-                                         ▼
-                            object store (ID photo, face snapshot)
+```mermaid
+flowchart LR
+    student["ui-v2 student app"] ---|HTTPS| ext["proctoring extension"]
+    student ---|"WSS (control)"| ext
+    student --> auth["passkey authenticator"]
 
-ui-v2 staff app ──────── HTTPS ────── proctoring extension
-       │                  WSS (control)
-       ▼
-    [invigilator review surface]
+    staff["ui-v2 staff app"] ---|HTTPS| ext
+    staff ---|"WSS (control)"| ext
+    staff --> review["invigilator review surface"]
+
+    ext ---|NATS| core["core"]
+    ext --> exam["examination extension<br/>(force-submit, question state)"]
+    ext --> livekit["LiveKit SFU<br/>(media — RFD 0011)"]
+    ext --> store["object store<br/>(ID photo, face snapshot)"]
 ```
 
 No changes to `core`. The proctoring extension is already a `ClientModule` per RFD 0011; this RFD adds:
