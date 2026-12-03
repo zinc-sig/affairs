@@ -42,7 +42,7 @@ The whole design in one table; each row links to its detail section.
 | [Coding exception](#coding-question-authoring) | Each coding question owns one HCL fragment (`pipeline` + `component`) stored in its marking-scheme blob. The only HCL surface. |
 | [Cardinality](#cardinality) | activity, document, and config are 1:1:1. No shared/reused configs. |
 | [Versioning](#materialization-timing) | Configs mutate in place; no history, no per-run config snapshot. |
-| [Marking scheme](#marking-scheme-schema) | Typed per-modality blob carries marks + answer key + (coding) `grading_hcl`. `accept` stored-not-honored in v1; `reference`/`rubric_typst` are human-facing. |
+| [Marking scheme](#marking-scheme-schema) | Typed per-modality blob carries marks + answer key + (coding) `grading_hcl`. `accept` stored-not-honored in v1 (amended 2026-12-03: graded); `reference`/`rubric_typst` are human-facing. |
 | [Coding skeleton](#coding-skeleton-responsibility-model) | Backend seeds a no-op; the authoring layer (import agent / picker) writes the language skeleton from `CodingModalityInfo`. Backend never language-aware. |
 | [Scoring policy](#scoring-policy) | Per-exam HCL on the document; structured-form UI with a raw-HCL advanced mode. |
 | [Materialization](#materialization-timing) | Generator runs eagerly on save; the config column is authoritative (no re-materialize at grading-run). |
@@ -214,7 +214,9 @@ honored in v1**: the v1 SA comparator matches only `expected` (see [SA
 match options](#sa-match-options)). The field round-trips faithfully so
 no re-authoring is needed when the multi-answer comparator ships; a
 save-time warning fires when it is non-empty (see [Save-time
-validation](#save-time-validation-structural)).
+validation](#save-time-validation-structural)). (Amended: see Amendments,
+2026-12-03. `accept` is graded: each alternative scores all the points,
+under the same `match_options`, at most 10 per question.)
 
 **`reference` (essay + coding, optional)** is a worked solution or model
 answer in Typst, preserved for human graders. Never read by the
@@ -278,7 +280,9 @@ materialized file. A non-empty `accept` list cannot be expressed by one
 (match against `expected` ∪ `accept`) that v1 does not build. The
 `accept` field is therefore stored and round-tripped but not honored in
 v1; the comparator is follow-up work. The save-time warning keeps this
-from being a silent mis-grade.
+from being a silent mis-grade. (Amended: see Amendments, 2026-12-03. Each
+alternative is a `diff` of its own, in stage `accept_<n>` of the `sa`
+pipeline, and the formula gives the points when any comparison matched.)
 
 ### Storage
 
@@ -305,7 +309,8 @@ generator/runtime-chosen and exposed via `marking.expected_file`, so
 there is no hardcoded path convention to depend on (see [Abandoned
 alternatives](#abandoned-alternatives)). (Amended: see Amendments,
 2026-09-08. `msq` derives its file too: the correct set sorted, joined with
-`\n`, with no trailing newline.)
+`\n`, with no trailing newline.) (Amended: see Amendments, 2026-12-03. Each
+`sa` alternative derives a file of its own, named by its content.)
 
 These files are derived: a marking-scheme change re-materializes the
 affected files (and re-publishes the path into the document's synthetic
@@ -679,6 +684,13 @@ Amended: see Amendments, 2026-11-02. The score is written without the
 `try(manual[...], ...)` wrapper, and each generated component carries a
 `marking { markers = 0 }` block.
 
+Amended: see Amendments, 2026-12-03. The `sa` pipeline also has stages
+`accept_1` to `accept_K`, one per alternative position, each with
+`depends_on = []`, so a key of `pipeline.sa.scenarios` holds `test` and the
+accept stages that ran for that question. Each `sa` component scores
+`anytrue([for _, r in pipeline.sa.scenarios[component.value.id] :
+succeeded(r)]) ? component.value.marks : 0`.
+
 `marking.diff_flags` is the generator's translation of the SA
 `match_options` blob (mapping in [SA match options](#sa-match-options));
 `marking.expected_file` is the materialized expected-answer path (see
@@ -951,7 +963,9 @@ Single-record checks; no cross-record resolution required.
   save-time warning: alternatives are stored but only `expected` is
   matched in v1 (see [SA match options](#sa-match-options)). The save
   succeeds; the warning surfaces in the authoring UI so the gap is
-  visible before exam day.
+  visible before exam day. (Amended: see Amendments, 2026-12-03. More
+  than 10 alternatives is an error; an empty one, a repeat, and one equal
+  to `expected` are warnings; this warning is gone.)
 - For coding: `grading_hcl` is non-empty and contains exactly one
   `pipeline "<qid>"` block (labelled by the question id) and at least
   one `component` block, each labelled by a distinct author knob label
@@ -1036,6 +1050,9 @@ Items this RFD identifies but does not solve:
   other than a one-target `diff`. Until it ships, `accept` is stored,
   round-tripped, and flagged at save time but not graded against. Any
   broader matcher growth (regex, fuzzy) belongs to the same follow-up.
+  (Amended: see Amendments, 2026-12-03. `accept` is graded, one `diff` per
+  alternative. Regex and fuzzy matching are still not built; a question
+  that needs them is a coding question.)
 - **Concurrent save / grading-run ordering.** The save-blocks-grading
   property is committed to here; the mechanics (advisory locks, queue
   ordering, retry policy) are the runtime RFD's responsibility.
@@ -1520,7 +1537,9 @@ credit can be added later as optional blob fields with no migration:
 `decodeStrict` rejects a newer blob only on an older server, and a newer
 server reads an older blob unchanged (`marking_scheme_types.go:38-42`). This
 is the `msq` counterpart of the deferred `sa` multi-answer comparator: the
-schema has room for it, and v1 does not implement it.
+schema has room for it, and v1 does not implement it. (The `sa` comparator
+has since shipped; see 2026-12-03 below. `msq` partial credit is still not
+built.)
 
 The examination-import flow ([Examination-import
 integration](#examination-import-integration)) predates `msq` and has no
@@ -1705,3 +1724,88 @@ Where it and the body disagree, this entry governs.
 The answer-key projection names each field it publishes, so the rule is
 not shown to students. A rule edit saves a new marking-scheme version, so
 it reaches the stored formula at that save.
+
+### 2026-12-03: short answer alternatives are graded
+
+Affects the `accept` paragraph of [Per-modality blob
+shape](#per-modality-blob-shape), "Multi-answer matching (`accept`) is
+deferred" in [SA match options](#sa-match-options), [Derived
+assets](#derived-assets), [Per-modality emission](#per-modality-emission),
+and [Save-time validation](#save-time-validation-structural). Shipped in
+core by [zinc-sig/core#851](https://github.com/zinc-sig/core/pull/851)
+and in the console by
+[zinc-sig/ui#847](https://github.com/zinc-sig/ui/pull/847). Where it and
+the body disagree, this entry governs.
+
+The pipeline records one comparison per accepted answer, and the formula
+decides that any match earns the points. No matching logic moves into the
+pipeline.
+
+- **Stages.** When any `sa` question on the paper has alternatives, the
+  `sa` pipeline gains stages `accept_1` to `accept_K` (`emitAcceptStages`,
+  core `internal/pipeline/configgen/emit.go`). The generator first leaves
+  out each empty alternative, each repeat, and each equal to `expected`
+  (`acceptedAlternatives`, `configgen/expected_files.go`), so K is the
+  longest list on the paper after that, and an author's third alternative
+  can run in `accept_2`. Stage `accept_n` runs `diff` on each question that
+  has an n-th remaining alternative, with the question's `diff_flags`, and
+  labels the scenario with the question id as `test` does, so a question's
+  results group under one `scenarios[<qid>]` object. A paper with no
+  alternatives gets no accept stage.
+- **No dependency.** Each accept stage sets `depends_on = []`. A stage
+  without `depends_on` depends on the one above it, and RFD 0013's matched
+  gating would then skip a question whose main answer did not match, which
+  is the answer an alternative is there to accept.
+- **A literal map.** An accept stage's scenarios filter the live paper with
+  `can({ "<qid>" = "<path>", ... }[q.id])` and read the file path from the
+  same map. The generator writes the map, so the config and the files it
+  names come from one generate call, and a save that fails to generate
+  leaves the paper grading with its last good alternatives. A deleted
+  question drops out of the accept stages as it does from `test`.
+- **Visibility and limits.** The accept stages are hidden until
+  `collection_stop`, as `test` is. Each accept exec has a `timeout` of 10
+  seconds, so a run's container lifetime budget, which counts a scenario
+  with no timeout at one hour, does not grow by an hour per alternative.
+- **Formula.** Every generated `sa` component scores
+  `anytrue([for _, r in pipeline.sa.scenarios[component.value.id] :
+  succeeded(r)]) ? component.value.marks : 0`, with or without
+  alternatives. The score loops over the stages the run recorded instead of
+  naming them, so adding or removing an alternative changes only the
+  pipeline config, and a result recorded before an alternative existed
+  still evaluates, with the score it had, until the student is graded
+  again. With only a `test` result it scores as
+  `succeeded(pipeline.sa.scenarios[...].test)` did, and a missing scenario
+  still ungrades the delivery. `mc`, `msq` and `tf` components are
+  unchanged.
+- **Files.** Each alternative is a derived file
+  `marking-scheme/expected/<qid>.accept.<hash>.expected` (`AcceptFileName`,
+  `configgen/expected_files.go`), `<hash>` being the first 16 hex digits of
+  the SHA-256 of its bytes. A file is named by
+  its content, so it is never rewritten with other bytes. The alternative
+  files are written before the config and formula rows
+  (`persistMaterialization`, core `internal/api/examination/materialize.go`):
+  a file is read only through a config that names it, so a failure between
+  the steps leaves nothing reading a missing file, and is recorded as
+  `not_applied`.
+  Deleting a question deletes its `<qid>.accept.` prefix; the files of
+  replaced alternatives stay until then.
+- **Validation.** More than 10 alternatives is an error at save, and a
+  generator diagnostic for a stored list, never a truncation: "A Short
+  Answer question can list at most 10 alternatives. To grade answers by a
+  rule, make it a Coding question." An empty alternative, a repeat, and one
+  equal to `expected` are warnings, and grading leaves them out
+  (`validateSAAlternatives`, `internal/api/examination/marking_scheme_types.go`).
+  The exam bundle validator applies the same rules.
+- **Verdict.** A short answer question is correct when its `test` result
+  or any `accept_<n>` result, in the pipeline labelled with its type,
+  exited 0, and has no verdict without a `test` result
+  (`DeriveQuestionCorrectness`, `internal/pipeline/evaluate.go`). Results under
+  another pipeline label no longer decide an objective question.
+- **Unchanged.** The published answer key shows only `expected`. The
+  document snapshot, the sandbox, which never runs `sa` grading, and the
+  agent protocol do not change.
+- **Rollout.** The materialization input hash covers the generator's
+  input, not its code, so a paper that already stores alternatives grades
+  them only after its next materializing save or the manual materialize
+  endpoint. Students graded before keep their scores until they are graded
+  again.
