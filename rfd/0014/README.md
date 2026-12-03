@@ -688,8 +688,10 @@ Amended: see Amendments, 2026-12-03. The `sa` pipeline also has stages
 `accept_1` to `accept_K`, one per alternative position, each with
 `depends_on = []`, so a key of `pipeline.sa.scenarios` holds `test` and the
 accept stages that ran for that question. Each `sa` component scores
-`anytrue([for _, r in pipeline.sa.scenarios[component.value.id] :
-succeeded(r)]) ? component.value.marks : 0`.
+`succeeded(pipeline.sa.scenarios[component.value.id].test) ?
+component.value.marks : (anytrue([for _, r in
+pipeline.sa.scenarios[component.value.id] : succeeded(r)]) ?
+component.value.marks : 0)`.
 
 `marking.diff_flags` is the generator's translation of the SA
 `match_options` blob (mapping in [SA match options](#sa-match-options));
@@ -1767,16 +1769,19 @@ pipeline.
   seconds, so a run's container lifetime budget, which counts a scenario
   with no timeout at one hour, does not grow by an hour per alternative.
 - **Formula.** Every generated `sa` component scores
-  `anytrue([for _, r in pipeline.sa.scenarios[component.value.id] :
-  succeeded(r)]) ? component.value.marks : 0`, with or without
-  alternatives. The score loops over the stages the run recorded instead of
-  naming them, so adding or removing an alternative changes only the
-  pipeline config, and a result recorded before an alternative existed
-  still evaluates, with the score it had, until the student is graded
-  again. With only a `test` result it scores as
-  `succeeded(pipeline.sa.scenarios[...].test)` did, and a missing scenario
-  still ungrades the delivery. `mc`, `msq` and `tf` components are
-  unchanged.
+  `succeeded(pipeline.sa.scenarios[component.value.id].test) ?
+  component.value.marks : (anytrue([for _, r in
+  pipeline.sa.scenarios[component.value.id] : succeeded(r)]) ?
+  component.value.marks : 0)`, with or without alternatives. The loop reads
+  the stages the run recorded instead of naming them, so adding or removing
+  an alternative changes only the pipeline config, and a result recorded
+  before an alternative existed still evaluates, with the score it had,
+  until the student is graded again. With only a `test` result it scores as
+  `succeeded(pipeline.sa.scenarios[...].test)` did. The `test` stage is
+  named first, in the condition, so a missing scenario, or accept results
+  with no `test` result, still ungrades the delivery: an error in a
+  condition reaches the score, while `||` drops an operand's error when the
+  other operand is true. `mc`, `msq` and `tf` components are unchanged.
 - **Files.** Each alternative is a derived file
   `marking-scheme/expected/<qid>.accept.<hash>.expected` (`AcceptFileName`,
   `configgen/expected_files.go`), `<hash>` being the first 16 hex digits of
@@ -1786,7 +1791,9 @@ pipeline.
   (`persistMaterialization`, core `internal/api/examination/materialize.go`):
   a file is read only through a config that names it, so a failure between
   the steps leaves nothing reading a missing file, and is recorded as
-  `not_applied`.
+  `not_applied`. Grading staging downloads the paper's whole
+  `marking-scheme/expected/` prefix into every run, so the files are in
+  each run's workspace, as the `expected` files already are.
   Deleting a question deletes its `<qid>.accept.` prefix; the files of
   replaced alternatives stay until then.
 - **Validation.** More than 10 alternatives is an error at save, and a
@@ -1797,8 +1804,9 @@ pipeline.
   (`validateSAAlternatives`, `internal/api/examination/marking_scheme_types.go`).
   The exam bundle validator applies the same rules.
 - **Verdict.** A short answer question is correct when its `test` result
-  or any `accept_<n>` result, in the pipeline labelled with its type,
-  exited 0, and has no verdict without a `test` result
+  exited 0 or any `accept_<n>` result succeeded (exited 0 within its
+  limits, as `succeeded()` tests), in the pipeline labelled with its type,
+  and has no verdict without a `test` result
   (`DeriveQuestionCorrectness`, `internal/pipeline/evaluate.go`). Results under
   another pipeline label no longer decide an objective question.
 - **Unchanged.** The published answer key shows only `expected`. The
