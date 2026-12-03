@@ -1801,9 +1801,9 @@ pipeline.
   config names; that alternative then fails to compare until the paper's
   next save.
 - **Validation.** More than 10 alternatives is an error at save, and a
-  generator diagnostic for a stored list, never a truncation: "A Short
-  Answer question can list at most 10 alternatives. To grade answers by a
-  rule, make it a Coding question." An empty alternative, a repeat, and one
+  generator diagnostic for a stored list, never a truncation: "A short
+  answer question can list at most 10 alternatives. To grade answers by a
+  rule, make it a coding question." An empty alternative, a repeat, and one
   equal to `expected` are warnings, and grading leaves them out
   (`validateSAAlternatives`, `internal/api/examination/marking_scheme_types.go`).
   The exam bundle validator applies the same rules.
