@@ -1794,8 +1794,12 @@ pipeline.
   `not_applied`. Grading staging downloads the paper's whole
   `marking-scheme/expected/` prefix into every run, so the files are in
   each run's workspace, as the `expected` files already are.
-  Deleting a question deletes its `<qid>.accept.` prefix; the files of
-  replaced alternatives stay until then.
+  After the config and formula are stored, the save deletes the
+  alternative files the new config does not name, and deleting a question
+  deletes its `<qid>.accept.` prefix. No lock orders two saves of one
+  paper, so one running beside another can delete a file the other's
+  config names; that alternative then fails to compare until the paper's
+  next save.
 - **Validation.** More than 10 alternatives is an error at save, and a
   generator diagnostic for a stored list, never a truncation: "A Short
   Answer question can list at most 10 alternatives. To grade answers by a
