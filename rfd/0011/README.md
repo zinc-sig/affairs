@@ -44,13 +44,12 @@ Client-side recording of the student's own webcam and screen tracks is feasible 
 
 The extension is a standalone process that registers with `core` over NATS like any other extension; it receives broker/authn/authz/temporal config through `GetConfiguration()` and loads its own LiveKit config (host, API key, API secret) from YAML. `core` is unchanged. Frontend routes in `ui-v2` call the extension directly; OpenAPI specs from swaggo flow through Kubb into `packages/sdk` as usual.
 
-```
-ui-v2 staff/student apps ────────────────────── livekit-client
-       │                                               │
-       │ HTTPS /v1/proctoring/*                        │ wss (media + signalling)
-       ▼                                               ▼
-proctoring extension ──── NATS ──── core         LiveKit SFU
-                                                 (self-hosted, VP8 simulcast + Dynacast)
+```mermaid
+flowchart LR
+    apps["ui-v2 staff/student apps"] --- lc["livekit-client"]
+    apps -->|"HTTPS /v1/proctoring/*"| ext["proctoring extension"]
+    lc -->|"wss (media + signalling)"| sfu["LiveKit SFU<br>(self-hosted, VP8 simulcast + Dynacast)"]
+    ext ---|NATS| core["core"]
 ```
 
 ### Authorization model
