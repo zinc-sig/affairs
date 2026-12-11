@@ -2070,3 +2070,159 @@ Not yet built:
   `markers` and `combine`. The attribute name, `score` or
   `suggested_score`, states the standing where the input is declared, and
   the validate phase checks it there.
+
+### 2026-12-12: Group components
+
+State: proposed. Discussion:
+[#34](https://github.com/zinc-sig/affairs/pull/34). Implemented in core by
+[zinc-sig/core#868](https://github.com/zinc-sig/core/pull/868); essay
+rubric items use it in
+[zinc-sig/core#840](https://github.com/zinc-sig/core/pull/840).
+
+Affects [Component block](#component-block), [Dynamic
+components](#dynamic-components), [Scoring block](#scoring-block), [HCL
+functions](#hcl-functions), [Validate phase](#validate-phase-schema-only),
+[Runtime evaluation
+errors](#runtime-evaluation-errors-during-formula-evaluation), and the
+2026-10-12 and 2026-10-30 amendments.
+
+#### Problem
+
+Several components that make one score have no shared parent. An essay
+marked by several criteria is several components with the same `covers`,
+so a weighted scoring block names each criterion, and a change to the
+criteria changes what the block reads. Results show such a question as
+split, with no mark of its own. A rule over parts, such as the best two of
+three, or a criterion that counts only when another passes, can only be
+written in `scoring.total`, beside the paper's total.
+
+#### Change
+
+**Groups.** A component may declare `children`, a list of component names
+or a map from local keys to names:
+
+```hcl
+component "q3" {
+  children  = { argument = "q3-argument", clarity = "q3-clarity" }
+  score     = children.argument.score + (children.argument.score >= 3 ? children.clarity.score : 0)
+  max_score = 10
+}
+```
+
+A component with `children` is a group. A component with none is a leaf,
+and one that no group lists is a root. Every component block stays at the
+top level; the tree exists only in the names.
+
+- A group's `score` is optional. It reads `children`, `local` and
+  `document`. `children` is keyed by the map's keys, or by name for a
+  list, and each entry is `{score, max_score, weight}`. Without `score`, a
+  group scores the sum of its children's scores.
+- `max_score` stays required on every component, groups included. A group
+  with no `score` whose `max_score` differs from its children's maxima
+  added up draws a warning. The score is limited to
+  `[min_score, max_score]` and flagged clamped.
+- A group may also declare `min_score`, `weight` and `title`. It declares
+  no `auto_level`, suggestion, `level`, `marking` or `covers`; its covers
+  are its children's.
+- `children` resolves in the parse phase, from `local` and `document`.
+- Each child is declared, has one parent, and appears once in its group's
+  list. A group lists at least one child and never itself, and the tree
+  has no cycle. The validate phase checks the names it knows; names that a
+  dynamic block or `document` computes are checked when the formula
+  expands, and a failure there ungrades the evaluation. The keys a group's
+  `score` reads are checked in the validate phase when its children are
+  known there. A dynamic group may not name its iterator `children`.
+
+**Evaluation.** The tree is built before any score, and fixes the order:
+leaves in any order, then each group after its children. Nothing resolves
+a name by following the tree.
+
+- A group with an ungraded child is ungraded, and awaits a grade when
+  every such child does. Its `score` is not evaluated then, so `try()`
+  never sees a missing child.
+- An authoritative number on a group's name decides the group, limited to
+  its range. Its descendants are evaluated and shown, and do not ungrade
+  the evaluation. A group takes no counted, reference or level mark.
+- The integrity zero applies to leaves, and a group reads its zeroed
+  children.
+
+**The scoring block reads roots.** The default total, the `component` map
+and the bare names hold root components only. Naming a component that has
+a parent is a validate-phase error.
+
+**Results.** A breakdown row names its `parent`. When the components
+covering exactly one question form one tree, the root gives the question's
+mark and its parts are listed beneath it. The mark waits while a part
+under it awaits a grade, unless an override on a group above that part
+decides it.
+
+**Functions.** `min` and `max` join the function set of the formula and
+the pipeline config. They take numbers; a list is passed with `...`.
+
+This amends four statements:
+
+- [Component block](#component-block): "Components are **not** in scope
+  inside other components' `score` expressions". A group's `score` reads
+  its own children through `children`, and no other component.
+- [Scoring block](#scoring-block): "Default = sum of all component scores"
+  and "The `component` map always contains every declared component". Both
+  hold for root components.
+- 2026-10-12: "Several criteria for one question are several level
+  components with the same `covers`". Still so, and a group may combine
+  them.
+- 2026-10-30: "A component that takes no marking takes only authoritative
+  marks". This covers groups.
+
+#### Effect on stored configs and scores
+
+- **Formulas.** A formula without `children` scores as before, since every
+  component is a root.
+- **Stored breakdowns** have no `parent` and read as all roots.
+- **Marks** are unchanged. An override on a group is an authoritative mark
+  on its name.
+- **Readers.** A formula that uses `children`, a group `score`, `min` or
+  `max` is readable only by a build that knows them, so every extension
+  runs such a build before one is saved.
+
+#### Implementation
+
+Core ([zinc-sig/core#868](https://github.com/zinc-sig/core/pull/868)):
+
+- builds and checks the tree, scores groups, reads roots in the scoring
+  block, and adds `min` and `max` (`internal/pipeline`);
+- names each breakdown row's `parent`, gives a question scored by a group
+  one mark with its parts, and prints it in the PDF export, whose render
+  request schema moves to 5 (`internal/api/report`,
+  `internal/api/submission`, `renderer`).
+
+Not yet built:
+
+- essay rubric items as a group, with an optional formula in the marking
+  scheme ([zinc-sig/core#840](https://github.com/zinc-sig/core/pull/840));
+- coding parts under a group;
+- the console's display of groups (zinc-sig/ui).
+
+#### Alternatives considered
+
+- **Parts inside one component.** A criterion would stop being a
+  component, so marks, levels, markers and the pending state would each
+  need a part key, and the mark ledger a new column.
+- **Nested component blocks.** Generated and dynamic components are written
+  flat, and a block that contains itself would need every reader of the
+  spec to handle the loop. Names keep every block flat and every stored
+  mark valid.
+- **`total` on a group, or a nested `scoring` block.** `total` is the
+  scoring block's word, and two blocks named `scoring` would have different
+  scopes. A group's formula is its score, as a leaf's is.
+- **A derived `max_score` on a group.** Every other maximum is written, and
+  the maximum of a written formula is not the sum of its children's.
+- **`pipeline` in a group's `score`.** A group would then wait on more than
+  its children. A pipeline value belongs in a leaf.
+- **No override on a group.** Staff would correct each part, and a
+  question's existing override would stop deciding it.
+- **Checking a scoring block's names against each essay's criteria.**
+  Results stay split, and each change of criteria renames what the block
+  reads.
+- **An integrity zero on a group by its covers, or while any descendant is
+  zeroed.** Marks that lift a part would leave its group at 0, or one
+  question would zero a whole section.
