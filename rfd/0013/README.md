@@ -2074,7 +2074,7 @@ Not yet built:
 ### 2026-12-12: Group components
 
 State: proposed. Discussion:
-[#34](https://github.com/zinc-sig/affairs/pull/34). Implemented in core by
+[#35](https://github.com/zinc-sig/affairs/pull/35). Implemented in core by
 [zinc-sig/core#868](https://github.com/zinc-sig/core/pull/868); essay
 rubric items use it in
 [zinc-sig/core#840](https://github.com/zinc-sig/core/pull/840).
