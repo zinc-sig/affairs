@@ -2098,12 +2098,13 @@ written in `scoring.total`, beside the paper's total.
 
 #### Change
 
-**Groups.** A component may declare `children`, a list of component names
-or a map from local keys to names:
+**Groups.** A component may declare `children`, a list of references to
+components, written `component.<name>` or `component["<name>"]` as in the
+scoring block, or a map from local keys to references:
 
 ```hcl
 component "q3" {
-  children  = { argument = "q3-argument", clarity = "q3-clarity" }
+  children  = { argument = component.q3-argument, clarity = component.q3-clarity }
   score     = children.argument.score + (children.argument.score >= 3 ? children.clarity.score : 0)
   max_score = 10
 }
@@ -2111,7 +2112,7 @@ component "q3" {
 
 A component with `children` is a group. A component with none is a leaf,
 and one that no group lists is a root. Every component block stays at the
-top level; the tree exists only in the names.
+top level; the tree exists only in the references.
 
 - A group's `score` is optional. It reads `children`, `local` and
   `document`. `children` is keyed by the map's keys, or by name for a
@@ -2124,14 +2125,20 @@ top level; the tree exists only in the names.
 - A group may also declare `min_score`, `weight` and `title`. It declares
   no `auto_level`, suggestion, `level`, `marking` or `covers`; its covers
   are its children's.
-- `children` resolves in the parse phase, from `local` and `document`.
+- `children` resolves in the parse phase, from `component`, `local` and
+  `document`. A reference in it names a component and carries no result, so
+  `component.q3-argument.score` is an error there. A name that `local`,
+  `document` or an iterator holds becomes a reference as `component[name]`.
+  Plain names are refused in the validate phase.
 - Each child is declared, has one parent, and appears once in its group's
   list. A group lists at least one child and never itself, and the tree
   has no cycle. The validate phase checks the names it knows; names that a
   dynamic block or `document` computes are checked when the formula
   expands, and a failure there ungrades the evaluation. The keys a group's
   `score` reads are checked in the validate phase when its children are
-  known there. A dynamic group may not name its iterator `children`.
+  known there. A dynamic group names its iterator, and names it neither
+  `children` nor `component`, the default, since either would hide what the
+  group reads.
 
 **Evaluation.** The tree is built before any score, and fixes the order:
 leaves in any order, then each group after its children. Nothing resolves
@@ -2207,6 +2214,9 @@ Not yet built:
 - **Parts inside one component.** A criterion would stop being a
   component, so marks, levels, markers and the pending state would each
   need a part key, and the mark ledger a new column.
+- **Plain names in `children`.** The scoring block reads a component as
+  `component.<name>`, and one language should name it one way. A list of
+  strings also cannot be told from other strings until the tree is built.
 - **Nested component blocks.** Generated and dynamic components are written
   flat, and a block that contains itself would need every reader of the
   spec to handle the loop. Names keep every block flat and every stored
